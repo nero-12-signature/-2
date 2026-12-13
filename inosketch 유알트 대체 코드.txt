@@ -1,0 +1,136 @@
+
+#include <Adafruit_NeoPixel.h>
+#include <Arduino_RouterBridge.h>
+
+#define MATRIX_COUNT 4
+#define MATRIX_SIZE 25
+
+// 매트릭스별 데이터 핀
+#define LED_PIN_1 6
+#define LED_PIN_2 7
+#define LED_PIN_3 8
+#define LED_PIN_4 9
+
+// 매트릭스 4개를 각각 별도로 생성
+Adafruit_NeoPixel matrix1(
+    MATRIX_SIZE, LED_PIN_1, NEO_GRB + NEO_KHZ800
+);
+
+Adafruit_NeoPixel matrix2(
+    MATRIX_SIZE, LED_PIN_2, NEO_GRB + NEO_KHZ800
+);
+
+Adafruit_NeoPixel matrix3(
+    MATRIX_SIZE, LED_PIN_3, NEO_GRB + NEO_KHZ800
+);
+
+Adafruit_NeoPixel matrix4(
+    MATRIX_SIZE, LED_PIN_4, NEO_GRB + NEO_KHZ800
+);
+
+// 매트릭스 객체 배열
+Adafruit_NeoPixel* matrices[MATRIX_COUNT] = {
+    &matrix1,
+    &matrix2,
+    &matrix3,
+    &matrix4
+};
+
+// 좌석 상태 저장
+volatile int seatStates[4] = {0, 0, 0, 0};
+volatile bool dataReceived = false;
+
+// Python에서 호출하는 함수
+void setSeatStates(int seat1, int seat2, int seat3, int seat4) {
+
+    seatStates[0] = seat1;
+    seatStates[1] = seat2;
+    seatStates[2] = seat3;
+    seatStates[3] = seat4;
+
+    dataReceived = true;
+}
+
+void setup() {
+
+    Serial.begin(9600);
+
+    // 매트릭스 4개 초기화
+    for (int i = 0; i < MATRIX_COUNT; i++) {
+
+        matrices[i]->begin();
+        matrices[i]->setBrightness(50);
+
+        // 처음에는 모두 초록색
+        matrices[i]->fill(
+            matrices[i]->Color(0, 255, 0)
+        );
+
+        matrices[i]->show();
+    }
+
+    // Bridge 시작
+    Bridge.begin();
+
+    Bridge.provide_safe(
+        "set_seat_states",
+        setSeatStates
+    );
+
+    Serial.println("4개 매트릭스 준비 완료");
+}
+
+void loop() {
+
+    if (dataReceived) {
+
+        int data[4];
+
+        // 전달받은 데이터 복사
+        for (int i = 0; i < MATRIX_COUNT; i++) {
+            data[i] = seatStates[i];
+        }
+
+        dataReceived = false;
+
+        Serial.print("수신 데이터: ");
+
+        for (int i = 0; i < MATRIX_COUNT; i++) {
+            Serial.print(data[i]);
+        }
+
+        Serial.println();
+
+        // 매트릭스별 독립 제어
+        for (int i = 0; i < MATRIX_COUNT; i++) {
+
+            if (data[i] == 1) {
+
+                // 사람이 있으면 빨간색
+                matrices[i]->fill(
+                    matrices[i]->Color(255, 0, 0)
+                );
+
+                Serial.print(i + 1);
+                Serial.println("번 매트릭스 RED");
+            }
+
+            else {
+
+                // 사람이 없으면 초록색
+                matrices[i]->fill(
+                    matrices[i]->Color(0, 255, 0)
+                );
+
+                Serial.print(i + 1);
+                Serial.println("번 매트릭스 GREEN");
+            }
+
+            // 해당 매트릭스만 출력
+            matrices[i]->show();
+        }
+
+        Serial.println("LED 갱신 완료");
+        Serial.println("----------------");
+    }
+}
